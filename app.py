@@ -36,11 +36,19 @@ model = load_krishicare_model()
 st.title("🌿 KrishiCare AI — Multi-Crop Disease Detector")
 st.write("Upload or take a photo of a plant leaf across **14 crops & 38 conditions** (Tomato, Potato, Corn, Apple, Grape, Pepper, and more).")
 
-uploaded_file = st.file_uploader("Upload a plant leaf photo", type=["jpg", "jpeg", "png"])
+tab1, tab2 = st.tabs(["Upload Photo", "Use Camera"])
 
-if uploaded_file is not None:
-    image = Image.open(uploaded_file).convert("RGB")
-    st.image(image, caption="Uploaded Leaf", use_container_width=True)
+with tab1:
+    uploaded_file = st.file_uploader("Choose a leaf photo", type=["jpg", "jpeg", "png", "webp"])
+
+with tab2:
+    camera_file = st.camera_input("Take a photo of a plant leaf")
+
+image_source = camera_file if camera_file is not None else uploaded_file
+
+if image_source is not None:
+    image = Image.open(image_source).convert("RGB")
+    st.image(image, caption="Leaf Photo", use_container_width=True)
 
     with st.spinner("Analyzing leaf..."):
         img_resized = image.resize((160, 160))
