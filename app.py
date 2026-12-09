@@ -1,3 +1,4 @@
+import json
 import streamlit as st
 import tensorflow as tf
 import numpy as np
@@ -5,23 +6,26 @@ from PIL import Image
 
 st.set_page_config(page_title="KrishiCare AI", page_icon="🌿", layout="centered")
 
-CLASS_NAMES = [
-    "Tomato___Early_blight",
-    "Tomato___Late_blight",
-    "Tomato___healthy",
-]
+with open("class_names.json", "r") as f:
+    CLASS_NAMES = json.load(f)
 
-FRIENDLY_NAMES = {
-    "Tomato___Early_blight": "Tomato — Early Blight",
-    "Tomato___Late_blight": "Tomato — Late Blight",
-    "Tomato___healthy": "Tomato — Healthy",
-}
+def format_label(raw_name):
+    parts = raw_name.split("___")
+    crop = parts[0].replace("_", " ").replace(",", " /")
+    condition = parts[1].replace("_", " ") if len(parts) > 1 else ""
+    return f"{crop} — {condition}".strip(" —")
 
-ADVICE = {
-    "Tomato___healthy": "Your tomato plant looks healthy! Keep up regular watering at the base of the plant and ensure good airflow.",
-    "Tomato___Early_blight": "Early Blight detected. Remove affected lower leaves, avoid overhead watering, and consider a copper-based or chlorothalonil fungicide.",
-    "Tomato___Late_blight": "Late Blight detected. Remove or isolate infected plants immediately to prevent rapid spread, avoid wet foliage, and apply a targeted fungicide.",
-}
+def get_advice(raw_name):
+    lower = raw_name.lower()
+    if "healthy" in lower:
+        return "Your plant looks healthy! Keep up regular watering at the base, ensure good sunlight, and monitor leaves weekly."
+    if "mite" in lower:
+        return "Pest/mite damage detected. Rinse the undersides of leaves with water, isolate affected plants, and consider neem oil or an insecticidal soap."
+    if "virus" in lower or "greening" in lower:
+        return "Viral or bacterial-vascular disease suspected. Remove heavily infected leaves/plants to prevent spread via insects (like whiteflies or aphids), and sanitize tools."
+    if "bacterial" in lower:
+        return "Bacterial infection detected. Avoid overhead watering, remove affected leaves, keep tools sanitized, and consider a copper-based bactericide."
+    return "Fungal/leaf disease detected. Remove affected leaves, improve airflow around the plant, water only at the soil level, and consider an appropriate fungicide."
 
 @st.cache_resource
 def load_krishicare_model():
@@ -29,10 +33,10 @@ def load_krishicare_model():
 
 model = load_krishicare_model()
 
-st.title("🌿 KrishiCare AI — Crop Disease Detector")
-st.write("Upload or take a photo of a tomato leaf to check if it is **Healthy**, **Early Blight**, or **Late Blight**.")
+st.title("🌿 KrishiCare AI — Multi-Crop Disease Detector")
+st.write("Upload or take a photo of a plant leaf across **14 crops & 38 conditions** (Tomato, Potato, Corn, Apple, Grape, Pepper, and more).")
 
-uploaded_file = st.file_uploader("Upload a tomato leaf photo", type=["jpg", "jpeg", "png"])
+uploaded_file = st.file_uploader("Upload a plant leaf photo", type=["jpg", "jpeg", "png"])
 
 if uploaded_file is not None:
     image = Image.open(uploaded_file).convert("RGB")
@@ -47,12 +51,13 @@ if uploaded_file is not None:
         top_class = CLASS_NAMES[top_idx]
         confidence = float(preds[top_idx]) * 100
 
-    st.subheader(f"Diagnosis: {FRIENDLY_NAMES[top_class]} ({confidence:.1f}%)")
-    if top_class == "Tomato___healthy":
-        st.success(ADVICE[top_class])
+    st.subheader(f"Diagnosis: {format_label(top_class)} ({confidence:.1f}%)")
+    if "healthy" in top_class.lower():
+        st.success(get_advice(top_class))
     else:
-        st.warning(ADVICE[top_class])
+        st.warning(get_advice(top_class))
 
-    st.write("### Confidence Breakdown")
-    for i, name in enumerate(CLASS_NAMES):
-        st.progress(float(preds[i]), text=f"{FRIENDLY_NAMES[name]}: {preds[i]*100:.1f}%")
+    st.write("### Top 3 Matches")
+    top3_indices = np.argsort(preds)[::-1][:3]
+    for i in top3_indices:
+        st.progress(float(preds[i]), text=f"{format_label(CLASS_NAMES[i])}: {preds[i]*100:.1f}%")
