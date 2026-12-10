@@ -27,6 +27,12 @@ def get_advice(raw_name):
         return "Bacterial infection detected. Avoid overhead watering, remove affected leaves, keep tools sanitized, and consider a copper-based bactericide."
     return "Fungal/leaf disease detected. Remove affected leaves, improve airflow around the plant, water only at the soil level, and consider an appropriate fungicide."
 
+def looks_like_leaf(pil_img):
+    arr = np.array(pil_img, dtype=np.float32)
+    r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
+    leaf_pixels = (g > b + 10) & (g >= r - 15) & (g > 35)
+    return float(np.mean(leaf_pixels)) >= 0.05
+
 @st.cache_resource
 def load_krishicare_model():
     return tf.keras.models.load_model("krishicare_model.keras")
@@ -48,24 +54,31 @@ image_source = camera_file if camera_file is not None else uploaded_file
 
 if image_source is not None:
     image = Image.open(image_source).convert("RGB")
-    st.image(image, caption="Leaf Photo", use_container_width=True)
+    st.image(image, caption="Uploaded Photo", use_container_width=True)
 
-    with st.spinner("Analyzing leaf..."):
-        img_resized = image.resize((160, 160))
-        img_array = np.expand_dims(np.array(img_resized), axis=0)
-        preds = model.predict(img_array, verbose=0)[0]
+    img_resized = image.resize((160, 160))
 
-        top_idx = int(np.argmax(preds))
-        top_class = CLASS_NAMES[top_idx]
-        confidence = float(preds[top_idx]) * 100
-
-    st.subheader(f"Diagnosis: {format_label(top_class)} ({confidence:.1f}%)")
-    if "healthy" in top_class.lower():
-        st.success(get_advice(top_class))
+    if not looks_like_leaf(img_resized):
+        st.error("This doesn't look like a plant leaf. Please upload a clear photo of a plant leaf.")
     else:
-        st.warning(get_advice(top_class))
+        with st.spinner("Analyzing leaf..."):
+            img_array = np.expand_dims(np.array(img_resized), axis=0)
+            preds = model.predict(img_array, verbose=0)[0]
 
-    st.write("### Top 3 Matches")
-    top3_indices = np.argsort(preds)[::-1][:3]
-    for i in top3_indices:
-        st.progress(float(preds[i]), text=f"{format_label(CLASS_NAMES[i])}: {preds[i]*100:.1f}%")
+            top_idx = int(np.argmax(preds))
+            top_class = CLASS_NAMES[top_idx]
+            confidence = float(preds[top_idx]) * 100
+
+        if confidence < 70.0:
+            st.warning(f"Not sure this is a supported plant leaf (best match: {format_label(top_class)} at {confidence:.1f}%). Please upload a clearer, close-up photo of a plant leaf.")
+        else:
+            st.subheader(f"Diagnosis: {format_label(top_class)} ({confidence:.1f}%)")
+            if "healthy" in top_class.lower():
+                st.success(get_advice(top_class))
+            else:
+                st.warning(get_advice(top_class))
+
+            st.write("### Top 3 Matches")
+            top3_indices = np.argsort(preds)[::-1][:3]
+            for i in top3_indices:
+                st.progress(float(preds[i]), text=f"{format_label(CLASS_NAMES[i])}: {preds[i]*100:.1f}%")
